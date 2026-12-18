@@ -117,6 +117,18 @@ def _to_float(value: Any) -> float | None:
     return None if f == -9999 else f
 
 
+def _first(row: dict[str, Any], *keys: str) -> Any:
+    """The value of the first of ``keys`` the row has one for.
+
+    Not ``row.get(a) or row.get(b)``: a reading of 0 is a value, and ``or``
+    reads it as missing. Kp 0, a perfectly quiet sky, came back as no data.
+    """
+    for k in keys:
+        if row.get(k) is not None:
+            return row[k]
+    return None
+
+
 def _scale(letter: str, raw: Any) -> str:
     """NOAA's level for one scale, as the letter and the digit together.
 
@@ -406,7 +418,7 @@ class SolarClient:
         if isinstance(kp_data, list) and len(kp_data) > 1:
             latest = kp_data[-1]
             if isinstance(latest, dict):
-                kp = _to_float(latest.get("Kp") or latest.get("kp"))
+                kp = _to_float(_first(latest, "Kp", "kp"))
                 kp_time = latest.get("time_tag") or latest.get("timeStamp")
                 a_index = _to_float(latest.get("a_running"))
             elif isinstance(latest, list) and len(latest) >= 2:
@@ -582,8 +594,8 @@ class SolarClient:
             )
             if isinstance(latest, dict):
                 plasma_time = latest.get("time_tag")
-                density = _to_float(latest.get("proton_density") or latest.get("density"))
-                speed = _to_float(latest.get("proton_speed") or latest.get("speed"))
+                density = _to_float(_first(latest, "proton_density", "density"))
+                speed = _to_float(_first(latest, "proton_speed", "speed"))
             elif isinstance(latest, list) and len(latest) >= 3:
                 plasma_time = latest[0]
                 density = _to_float(latest[1])
@@ -633,9 +645,19 @@ class SolarClient:
         xray_time = None
         flux = None
         if isinstance(data, list) and len(data) > 0:
-            latest = data[-1] if isinstance(data[-1], dict) else {}
+            # The newest reading that has a value. NOAA can append a minute's row
+            # before its flux is filled in; reading only the last row then made
+            # the whole tool fail as "no usable data" until the next minute
+            # (2026-12-18), as _latest_rtsw already avoids for the solar wind.
+            rows = [r for r in data if isinstance(r, dict)]
+            latest = next(
+                (r for r in reversed(rows)
+                 if r.get("current_class")
+                 or _to_float(_first(r, "flux", "current_ratio")) is not None),
+                rows[-1] if rows else {},
+            )
             xray_time = latest.get("time_tag")
-            flux = latest.get("flux") or latest.get("current_ratio")
+            flux = _to_float(_first(latest, "flux", "current_ratio"))
             # Try pre-classified first (legacy), fall back to deriving from flux
             flare_class = latest.get("current_class", "")
             if not flare_class and flux is not None:
