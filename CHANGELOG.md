@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-18
+
 ### Fixed
 
 - `solar_xray`: reads the newest X-ray minute that has a value. NOAA can append a minute
@@ -21,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opentelemetry-api 1.45.2 (CVE-2026-126360), both transitive.
 
 ### Changed
-
 
 - AGENTS.md and CLAUDE.md: the organization's shared agent guide, and this repository's own.
 - README: style fixes for the QSO Graph style guide (Google Developer Documentation Style Guide, American English).
