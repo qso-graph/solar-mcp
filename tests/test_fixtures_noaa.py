@@ -175,3 +175,45 @@ class TestAnUnusableTimeIsNotPassedThrough:
         assert answer["sfi_timestamp"] == "2026-10-11T20:00:00"
         assert answer["kp_timestamp"] == "2026-10-11T18:00:00"
         assert "warnings" not in answer
+
+
+class TestAReadingOfZeroOrAGapIsNotMissingData:
+    """2026-12-18: a client reported the X-ray feed unusable for two minutes."""
+
+    def _over(self, monkeypatch, payloads):
+        monkeypatch.delenv("SOLAR_MCP_MOCK", raising=False)
+        client = SolarClient()
+        monkeypatch.setattr(client, "_get_json", lambda url: next(
+            (v for k, v in payloads.items() if k in url), {}))
+        return client
+
+    def test_an_empty_newest_xray_minute_falls_back(self, monkeypatch) -> None:
+        """SOLAR-FIX-050: NOAA appends a minute's row before its flux is filled in.
+
+        Reading only the last row made the whole tool fail as "no usable data"
+        until the next minute. The newest row with a value is the reading.
+        """
+        rows = [{"time_tag": "2026-12-18T15:33:00Z", "flux": 1.29e-07},
+                {"time_tag": "2026-12-18T15:34:00Z", "flux": None}]
+        answer = self._over(monkeypatch, {"xrays": rows}).xray()
+        assert answer["flare_class"] == "B1.3"
+        assert answer["timestamp"] == "2026-12-18T15:33:00Z"
+        assert "warnings" not in answer
+
+    def test_a_feed_with_no_value_at_all_still_says_so(self, monkeypatch) -> None:
+        """SOLAR-FIX-051: the control — a gap is skipped, an empty feed is still an error."""
+        rows = [{"time_tag": "2026-12-18T15:34:00Z", "flux": None}]
+        with pytest.raises(RuntimeError, match="no usable data"):
+            self._over(monkeypatch, {"xrays": rows}).xray()
+
+    def test_kp_zero_is_a_reading(self, monkeypatch) -> None:
+        """SOLAR-FIX-052: Kp 0, a perfectly quiet sky, is a value, not missing data.
+
+        `row.get("Kp") or row.get("kp")` read 0 as false and returned None.
+        """
+        kp_rows = [{"time_tag": "2026-12-18T12:00:00", "Kp": 0, "a_running": 0}] * 2
+        sfi_rows = [{"flux": 86, "time_tag": "2026-12-17T20:00:00"}]
+        client = self._over(monkeypatch, {"k-index": kp_rows, "10cm-flux": sfi_rows})
+        answer = client.conditions()
+        assert answer["kp"] == 0.0
+        assert answer["a_index"] == 0.0

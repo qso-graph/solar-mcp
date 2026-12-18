@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `solar_xray`: reads the newest X-ray minute that has a value. NOAA can append a minute
+  before its flux is filled in, and reading only the last row made the tool fail as
+  "no usable data" until the next minute.
+- `solar_conditions`: a Kp of 0 is reported as 0, not as missing. The same applies to
+  solar-wind speed and density readings of 0.
+
 ### Security
 
 - Locked dependencies: dnspython 2.9.2 (CVE-2026-128089) and
